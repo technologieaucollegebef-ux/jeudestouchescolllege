@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tombée de Touches - Apprends le clavier !</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Poppins:wght@600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            touch-action: manipulation;
+        }
+        .font-title {
+            font-family: 'Poppins', sans-serif;
+        }
+        /* Style pour les lettres/mots qui tombent */
+        .letter {
+            position: absolute;
+            font-size: 1.75rem;
+            font-weight: 600;
+            color: white;
+            background-color: #2563eb;
+            min-width: 50px;
+            width: auto;
+            padding: 0 10px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: transform 0.1s ease-out;
+            white-space: nowrap;
+        }
+        .letter.flash {
+            background-color: #f59e0b;
+            transform: scale(1.1);
+        }
+        /* Style pour le clavier virtuel */
+        .keyboard-key {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 0.375rem;
+            background-color: #374151; /* gray-700 */
+            padding: 0.5rem;
+            min-width: 40px;
+            height: 40px;
+            color: white;
+            font-weight: 600;
+            transition: all 0.1s ease-in-out;
+        }
+        .keyboard-key.highlight {
+            background-color: #2563eb; /* blue-600 */
+            transform: scale(1.1);
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.7);
+        }
+        .keyboard-key.correct {
+            background-color: #16a34a; /* green-600 */
+            transform: scale(1.1);
+        }
+        .keyboard-key.wrong {
+            background-color: #dc2626; /* red-600 */
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white flex flex-col items-center justify-center min-h-screen p-4">
+
+    <div id="game-container" class="w-full max-w-4xl mx-auto flex flex-col items-center">
+        <h1 class="font-title text-4xl md:text-5xl font-bold text-center mb-2">Tombée de Touches ⌨️</h1>
+        <p class="text-slate-400 text-lg text-center mb-6">Appuie sur les bonnes touches avant qu'elles ne disparaissent !</p>
+
+        <!-- Zone d'informations du jeu -->
+        <div class="w-full flex justify-between items-center bg-slate-800 p-3 rounded-lg mb-4">
+            <div class="flex items-center space-x-4">
+                <div>
+                    <span class="text-slate-400">NIVEAU:</span>
+                    <span id="level-display" class="font-bold text-xl text-amber-400">1</span>
+                </div>
+                <div id="level-name-display" class="font-bold text-lg text-cyan-400 hidden md:block"></div>
+            </div>
+            <div class="flex items-center space-x-4">
+                <div>
+                    <span class="text-slate-400">SCORE:</span>
+                    <span id="score-display" class="font-bold text-xl text-green-400">0</span>
+                </div>
+                <div>
+                    <span class="text-slate-400">VIES:</span>
+                    <span id="lives-display" class="font-bold text-xl text-red-400">❤️❤️❤️</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Zone de jeu -->
+        <div id="game-area" class="w-full h-[40vh] md:h-[50vh] bg-slate-800 rounded-lg overflow-hidden relative border-2 border-slate-700">
+            <!-- Les lettres apparaîtront ici -->
+        </div>
+
+        <!-- Clavier Virtuel -->
+        <div id="virtual-keyboard" class="mt-6 w-full max-w-4xl p-2 bg-slate-800 rounded-lg">
+            <!-- Les rangées du clavier seront générées ici par JS -->
+        </div>
+    </div>
+
+    <!-- Modale de début / fin de jeu -->
+    <div id="modal" class="absolute inset-0 bg-black bg-opacity-70 flex items-center justify-center z-10">
+        <div class="bg-slate-800 p-8 rounded-lg text-center max-w-sm w-full">
+            <h2 id="modal-title" class="font-title text-3xl font-bold mb-4">Bienvenue !</h2>
+            <p id="modal-text" class="mb-6">Le but est simple : tape les lettres qui tombent pour marquer des points. Si une lettre atteint le bas, tu perds une vie. Prêt ?</p>
+            <p id="modal-score" class="text-2xl font-bold text-amber-400 mb-6 hidden"></p>
+            <button id="start-button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg text-xl transition-transform duration-200 hover:scale-105">
+                Commencer
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Déclaration des éléments du DOM
+        const gameArea = document.getElementById('game-area');
+        const scoreDisplay = document.getElementById('score-display');
+        const livesDisplay = document.getElementById('lives-display');
+        const levelDisplay = document.getElementById('level-display');
+        const levelNameDisplay = document.getElementById('level-name-display');
+        const modal = document.getElementById('modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalText = document.getElementById('modal-text');
+        const modalScore = document.getElementById('modal-score');
+        const startButton = document.getElementById('start-button');
+        const virtualKeyboardContainer = document.getElementById('virtual-keyboard');
+
+        // Paramètres du jeu
+        let score = 0;
+        let lives = 3;
+        let gameInterval;
+        let spawnInterval;
+        let gameSpeed = 30;
+        let spawnRate = 2000;
+        let currentLevel = 0;
+        let activeLetters = [];
+        let isPaused = true;
+
+        // Définition des niveaux
+        const levels = [
+            { name: "Ligne du milieu", chars: "asdfjklm" },
+            { name: "Lignes milieu & haut", chars: "azertyuiopqsdfghjklm" },
+            { name: "Toutes les lettres", chars: "abcdefghijklmnopqrstuvwxyz" },
+            { name: "Mots simples", words: ["le", "la", "un", "de", "je", "tu", "il", "est", "son", "avec", "sur"] },
+            { name: "Majuscules", chars: "AZERTYQSDFGHJKLMWXCVBN" },
+            { name: "Chiffres", chars: "1234567890" },
+            { name: "Symboles des chiffres", chars: "&é\"'(-è_çà)=" },
+            { name: "Ponctuation", chars: ",?;.:/!§" },
+            { name: "Mots avec ponctuation", words: ["salut.", "ça va?", "oui!", "c'est cool.", "pourquoi?"] },
+            { name: "Mots complexes", words: ["ordinateur", "programmation", "clavier", "difficulté", "exercice"] }
+        ];
+        
+        const azertyLayout = [
+            "&é\"'(-è_çà)=",
+            "azertyuiop^$",
+            "qsdfghjklmù*",
+            "wxcvbn,;:!"
+        ];
+        
+        // Map pour lier une touche pressée (e.key) à son caractère de base sur le clavier virtuel
+        const keyMap = {
+            '1':'&', '2':'é', '3':'"', '4':"'", '5':'(', '6':'-', '7':'è', '8':'_', '9':'ç', '0':'à',
+            '°':')', '+':'=', 
+            '$':'*', '£':'ù', '%':'ù',
+            '?':',', '.':';', '/':':', '§':'!',
+            'A':'a', 'Z':'z', 'E':'e', 'R':'r', 'T':'t', 'Y':'y', 'U':'u', 'I':'i', 'O':'o', 'P':'p',
+            'Q':'q', 'S':'s', 'D':'d', 'F':'f', 'G':'g', 'H':'h', 'J':'j', 'K':'k', 'L':'l', 'M':'m',
+        'W':'w', 'X':'x', 'C':'c', 'V':'v', 'B':'b', 'N':'n'
+        };
+
+
+        // Création du clavier virtuel
+        function createVirtualKeyboard() {
+            virtualKeyboardContainer.innerHTML = '';
+            azertyLayout.forEach(row => {
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'flex justify-center space-x-1 md:space-x-2 my-1';
+                row.split('').forEach(char => {
+                    const keyDiv = document.createElement('div');
+                    keyDiv.id = `key-${char}`;
+                    keyDiv.className = 'keyboard-key';
+                    keyDiv.textContent = char;
+                    rowDiv.appendChild(keyDiv);
+                });
+                virtualKeyboardContainer.appendChild(rowDiv);
+            });
+        }
+        
+        function updateDisplay() {
+            scoreDisplay.textContent = score;
+            livesDisplay.textContent = '❤️'.repeat(lives);
+            levelDisplay.textContent = currentLevel + 1;
+            levelNameDisplay.textContent = levels[currentLevel].name;
+        }
+
+        function startGame() {
+            isPaused = false;
+            modal.style.display = 'none';
+            gameInterval = setInterval(gameLoop, gameSpeed);
+            spawnInterval = setInterval(spawnLetter, spawnRate);
+        }
+
+        function resetGame() {
+            score = 0;
+            lives = 3;
+            currentLevel = 0;
+            gameSpeed = 30;
+            spawnRate = 2000;
+            activeLetters.forEach(letter => letter.element.remove());
+            activeLetters = [];
+            clearInterval(gameInterval);
+            clearInterval(spawnInterval);
+            updateDisplay();
+        }
+
+        function gameLoop() {
+            if (isPaused) return;
+
+            activeLetters.forEach((letterObj, index) => {
+                letterObj.y += 1;
+                letterObj.element.style.top = letterObj.y + 'px';
+
+                if (letterObj.y > gameArea.clientHeight) {
+                    letterObj.element.remove();
+                    activeLetters.splice(index, 1);
+                    loseLife();
+                }
+            });
+        }
+
+        function spawnLetter() {
+            if (isPaused) return;
+
+            const level = levels[currentLevel];
+            let char;
+            if (level.words) {
+                 char = level.words[Math.floor(Math.random() * level.words.length)];
+            } else {
+                 char = level.chars[Math.floor(Math.random() * level.chars.length)];
+            }
+            
+            const letterElement = document.createElement('div');
+            letterElement.className = 'letter';
+            letterElement.textContent = char;
+
+            if (char.length > 1) {
+                letterElement.style.minWidth = '100px';
+            }
+            
+            const gameAreaWidth = gameArea.clientWidth;
+            const letterWidth = parseInt(window.getComputedStyle(letterElement).width, 10);
+            const x = Math.random() * (gameAreaWidth - letterWidth);
+
+            letterElement.style.left = x + 'px';
+            letterElement.style.top = '-50px';
+
+            activeLetters.push({ element: letterElement, fullText: char, remainingText: char, y: -50 });
+            gameArea.appendChild(letterElement);
+
+            highlightKey(char.charAt(0), 'highlight');
+        }
+
+        function highlightKey(char, className, duration = 500) {
+            let baseChar = keyMap[char] || char;
+            const keyElement = document.getElementById(`key-${baseChar}`);
+            if (keyElement) {
+                keyElement.classList.add(className);
+                setTimeout(() => {
+                    keyElement.classList.remove(className);
+                }, duration);
+            }
+        }
+        
+        function loseLife() {
+            if (isPaused) return;
+            lives--;
+            updateDisplay();
+            if (lives <= 0) {
+                endGame();
+            }
+        }
+
+        function endGame() {
+            isPaused = true;
+            clearInterval(gameInterval);
+            clearInterval(spawnInterval);
+            modalTitle.textContent = 'Partie Terminée !';
+            modalText.textContent = `Tu as fait un excellent score ! Veux-tu rejouer ?`;
+            modalScore.textContent = `Score final : ${score}`;
+            modalScore.classList.remove('hidden');
+            startButton.textContent = 'Rejouer';
+            modal.style.display = 'flex';
+        }
+
+        function checkLevelUp() {
+            let levelUp = false;
+            const scoreThresholds = [50, 150, 300, 500, 800, 1200, 1600, 2000, 2500];
+            if (currentLevel < scoreThresholds.length && score >= scoreThresholds[currentLevel]) {
+                levelUp = true;
+            }
+
+            if (levelUp) {
+                currentLevel++;
+                gameSpeed = Math.max(10, gameSpeed - 2);
+                spawnRate = Math.max(500, spawnRate - 150);
+                
+                clearInterval(gameInterval);
+                clearInterval(spawnInterval);
+                if (!isPaused) {
+                    gameInterval = setInterval(gameLoop, gameSpeed);
+                    spawnInterval = setInterval(spawnLetter, spawnRate);
+                }
+                updateDisplay();
+            }
+        }
+
+        function handleKeyPress(e) {
+            if (isPaused) return;
+            // On empêche les raccourcis navigateur (ex: Ctrl+F)
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            
+            const key = e.key;
+            // On ignore les touches de fonction, etc.
+            if (key.length > 1 && key !== 'Backspace') return;
+            e.preventDefault();
+
+            let correctPress = false;
+            
+            // On cherche la première lettre/mot qui commence par la touche pressée
+            const targetIndex = activeLetters.findIndex(letterObj => letterObj.remainingText.startsWith(key));
+
+            if (targetIndex !== -1) {
+                const letterObj = activeLetters[targetIndex];
+                
+                letterObj.remainingText = letterObj.remainingText.substring(1);
+                letterObj.element.textContent = letterObj.remainingText;
+                
+                // Si le mot est terminé
+                if (letterObj.remainingText.length === 0) {
+                    letterObj.element.remove();
+                    activeLetters.splice(targetIndex, 1);
+                    score += 10 * letterObj.fullText.length; // Plus de points pour les mots longs
+                } else {
+                   // Affiche ce qu'il reste à taper
+                   letterObj.element.textContent = letterObj.remainingText;
+                }
+                
+                correctPress = true;
+                checkLevelUp();
+                updateDisplay();
+            }
+
+            if (correctPress) {
+                highlightKey(key, 'correct', 200);
+            } else {
+                highlightKey(key, 'wrong', 200);
+            }
+        }
+
+        document.addEventListener('keydown', handleKeyPress);
+        startButton.addEventListener('click', () => {
+            resetGame();
+            startGame();
+        });
+
+        createVirtualKeyboard();
+        updateDisplay();
+    </script>
+</body>
+</html>
